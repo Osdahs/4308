@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Переодевалка</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel-2: #1c2330; --border: #2a3442;
+    --text: #e6edf3; --muted: #8b96a5; --accent: #2f81f7;
+    --accent-glow: rgba(47, 129, 247, 0.35); --off: #21262d; --off-text: #a0aab8;
+  }
+  html, body { height: 100%; }
+  body {
+    background: radial-gradient(circle at 50% 0%, #141c28 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    padding: 12px; user-select: none; -webkit-user-select: none;
+  }
+  .app { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+  .stage {
+    position: relative; width: 100%; height: 55vh; min-height: 260px; max-height: 520px;
+    background: linear-gradient(180deg, #131a24 0%, #0b0f15 100%);
+    border: 1px solid var(--border); border-radius: 20px; overflow: hidden;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.04);
+  }
+  .stage img {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+    transition: opacity 0.4s ease-in-out; will-change: opacity; pointer-events: none;
+  }
+  .stage img.layer-back  { opacity: 0; }
+  .stage img.layer-front { opacity: 1; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+  .slot {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+    padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .slot-title {
+    font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--muted); text-align: center; padding-bottom: 2px;
+  }
+  .slot-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  button {
+    font-family: inherit; font-size: 13px; font-weight: 600; padding: 10px 6px;
+    border-radius: 10px; border: 1px solid var(--border); background: var(--off);
+    color: var(--off-text); cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease,
+                box-shadow 0.18s ease, transform 0.08s ease;
+    touch-action: manipulation;
+  }
+  button:active { transform: scale(0.96); }
+  button:hover:not(.active) { background: var(--panel-2); color: var(--text); }
+  button.active {
+    background: var(--accent); border-color: #5aa2ff; color: #fff;
+    box-shadow: 0 0 0 1px rgba(90,162,255,0.6), 0 0 14px var(--accent-glow);
+  }
+  button.active:hover { background: #3d8dff; }
+  @media (max-width: 380px) { .slot-title { font-size: 11px; } button { font-size: 12px; padding: 9px 4px; } }
+  @media (min-width: 700px) { .stage { height: 60vh; } }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="stage" id="stage">
+    <img id="imgBack"  class="layer-back"  alt="">
+    <img id="imgFront" class="layer-front" alt="">
+  </div>
+
+  <div class="controls">
+    <div class="slot">
+      <div class="slot-title">Футболка</div>
+      <div class="slot-buttons">
+        <button id="btn-tee-on"  data-state="on">Надеть</button>
+        <button id="btn-tee-off" data-state="off" class="active">Снять</button>
+      </div>
+    </div>
+    <div class="slot">
+      <div class="slot-title">Лифчик</div>
+      <div class="slot-buttons">
+        <button id="btn-bra-on"  data-state="on">Надеть</button>
+        <button id="btn-bra-off" data-state="off" class="active">Снять</button>
+      </div>
+    </div>
+    <div class="slot">
+      <div class="slot-title">Юбка</div>
+      <div class="slot-buttons">
+        <button id="btn-skirt-on"  data-state="on">Надеть</button>
+        <button id="btn-skirt-off" data-state="off" class="active">Снять</button>
+      </div>
+    </div>
+    <div class="slot">
+      <div class="slot-title">Трусики</div>
+      <div class="slot-buttons">
+        <button id="btn-panties-on"  data-state="on">Надеть</button>
+        <button id="btn-panties-off" data-state="off" class="active">Снять</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Логическое имя файла -> URL для загрузки.
+  // '+' в имени файла кодируем как %2B, чтобы локальный сервер
+  // не принимал его за пробел и находил файл рядом с index.html.
+  function fileUrl(name) {
+    return encodeURIComponent(name).replace(/%2B/gi, "%2B").replace(/%2B/g, "%2B");
+  }
+  // Проще: encodeURIComponent сам превратит '+' в '%2B'.
+  // Оставляем обёртку для единообразия.
+  function srcFor(name) {
+    return encodeURIComponent(name); // '+' -> '%2B'
+  }
+
+  const ALL_IMAGES = [
+    "tee+skirt.png",
+    "tee+panties.png",
+    "tee.png",
+    "skirt+bra.png",
+    "bra+panties.png",
+    "bra.png",
+    "skirt.png",
+    "panties.png",
+    "naked.png"
+  ];
+
+  // Предзагрузка + диагностика
+  ALL_IMAGES.forEach(function (file) {
+    const probe = new Image();
+    probe.onload = function () {
+      console.log("[OK] Загружено изображение: " + file);
+    };
+    probe.onerror = function () {
+      console.error(
+        "[ОШИБКА] Не найдено изображение: " + file + "\n" +
+        "  → Игра ищет его рядом с index.html.\n" +
+        "  → Текущий адрес страницы: " + window.location.href + "\n" +
+        "  → Ожидаемый путь: " + new URL(srcFor(file), window.location.href).href
+      );
+    };
+    probe.src = srcFor(file);
+  });
+
+  // Стартовое состояние: полностью одета
+  const state = { tee: true, bra: true, skirt: true, panties: true };
+
+  function topLayer() {
+    if (state.tee) return "tee";
+    if (state.bra) return "bra";
+    return null;
+  }
+  function bottomLayer() {
+    if (state.skirt) return "skirt";
+    if (state.panties) return "panties";
+    return null;
+  }
+  function computeImageName() {
+    const top = topLayer();
+    const bottom = bottomLayer();
+    if (top && bottom) return top + "+" + bottom + ".png";
+    if (top) return top + ".png";
+    if (bottom) return bottom + ".png";
+    return "naked.png";
+  }
+
+  const imgBack  = document.getElementById("imgBack");
+  const imgFront = document.getElementById("imgFront");
+
+  // Текущая картинка хранится как ЛОГИЧЕСКОЕ имя (с '+'),
+  // а для src всегда используем srcFor(), чтобы корректно кодировать.
+  let currentName = "tee+skirt.png";
+  let frontIsVisible = true;
+
+  // Начальная установка (без анимации)
+  imgBack.src  = srcFor(currentName);
+  imgFront.src = srcFor(currentName);
+
+  function applyImage(newName) {
+    if (newName === currentName) return; // визуально не изменилось — без анимации
+
+    const hiddenLayer  = frontIsVisible ? imgBack  : imgFront;
+    const visibleLayer = frontIsVisible ? imgFront : imgBack;
+
+    const url = srcFor(newName);
+    hiddenLayer.src = url;
+
+    const doSwap = () => {
+      hiddenLayer.classList.remove("layer-back");
+      hiddenLayer.classList.add("layer-front");
+      visibleLayer.classList.remove("layer-front");
+      visibleLayer.classList.add("layer-back");
+      frontIsVisible = !frontIsVisible;
+      currentName = newName;
+    };
+
+    if (hiddenLayer.complete && hiddenLayer.naturalWidth > 0) {
+      requestAnimationFrame(() => requestAnimationFrame(doSwap));
+    } else {
+      hiddenLayer.onload = function () {
+        hiddenLayer.onload = null;
+        hiddenLayer.onerror = null;
+        requestAnimationFrame(() => requestAnimationFrame(doSwap));
+      };
+      hiddenLayer.onerror = function () {
+        hiddenLayer.onerror = null;
+        console.error(
+          "[ОШИБКА] Не удалось загрузить: " + newName + "\n" +
+          "  → Ожидаемый путь: " + new URL(url, window.location.href).href
+        );
+        doSwap();
+      };
+    }
+  }
+
+  function updateButtons() {
+    setActive("btn-tee-on",  state.tee);
+    setActive("btn-tee-off", !state.tee);
+    setActive("btn-bra-on",  state.bra);
+    setActive("btn-bra-off", !state.bra);
+    setActive("btn-skirt-on",  state.skirt);
+    setActive("btn-skirt-off", !state.skirt);
+    setActive("btn-panties-on",  state.panties);
+    setActive("btn-panties-off", !state.panties);
+  }
+  function setActive(id, active) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (active) el.classList.add("active"); else el.classList.remove("active");
+  }
+  function render() {
+    applyImage(computeImageName());
+    updateButtons();
+  }
+  function setSlot(slot, value) {
+    if (state[slot] === value) return;
+    state[slot] = value;
+    render();
+  }
+  function bind(id, slot, value) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("click", () => setSlot(slot, value));
+  }
+  bind("btn-tee-on",      "tee",    true);
+  bind("btn-tee-off",     "tee",    false);
+  bind("btn-bra-on",      "bra",    true);
+  bind("btn-bra-off",     "bra",    false);
+  bind("btn-skirt-on",    "skirt",  true);
+  bind("btn-skirt-off",   "skirt",  false);
+  bind("btn-panties-on",  "panties",true);
+  bind("btn-panties-off", "panties",false);
+
+  updateButtons();
+})();
+</script>
+
+</body>
+</html>
